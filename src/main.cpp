@@ -8,6 +8,7 @@
 #include <optional>
 
 #define PROGRAM_NAME "A-90-RANSOM"
+using Ransom::IntroResult;
 
 #ifdef _WIN32
 #include <windows.h>
@@ -87,43 +88,20 @@ std::optional<fs::path> findAssetsPath() {
     return std::nullopt;
 }
 
-std::optional<Point<>> getScreenResolution() {
-    const SDL_DisplayMode* mode =
-        SDL_GetCurrentDisplayMode(SDL_GetPrimaryDisplay());
+std::optional<Point2<>> getScreenResolution() {
+    const SDL_DisplayMode* mode{
+        SDL_GetCurrentDisplayMode(SDL_GetPrimaryDisplay())};
     if (!mode)
         return std::nullopt;
-    return Point{mode->w, mode->h};
+    return Point2{mode->w, mode->h};
 }
 
 int main() {
-    SDL_SetLogOutputFunction(
-        []([[maybe_unused]] void* userdata, [[maybe_unused]] int category,
-           SDL_LogPriority priority, const char* message) {
-            if (priority == SDL_LOG_PRIORITY_ERROR ||
-                priority == SDL_LOG_PRIORITY_CRITICAL) {
-                std::cerr << "[SDL Error Log]: " << message << '\n';
-            }
-        },
-        nullptr);
-    if (!SDL_Init(SDL_INIT_VIDEO)) {
+    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO)) {
         SDL_Log("SDL_Init failed: %s", SDL_GetError());
         return 1;
     }
-    const Point SCR_DIMS = getScreenResolution().value();
-
-    /*SDL_Window* window;
-    SDL_Renderer* renderer;
-    if (!SDL_CreateWindowAndRenderer(
-            "", PointUnRAP(SCR_DIMS),
-            SDL_WINDOW_TRANSPARENT | SDL_WINDOW_BORDERLESS, &window,
-            &renderer)) {
-        SDL_Log("Failed to create window and renderer: %s", SDL_GetError());
-        SDL_Quit();
-        return 1;
-    }
-    if (!SDL_SetRenderVSync(renderer, 1)) {
-        SDL_Log("Failed to set Vsync: %s", SDL_GetError());
-    }*/
+    const Point2 SCR_DIMS{getScreenResolution().value()};
 
     fs::path assetsDir;
     try {
@@ -133,27 +111,17 @@ int main() {
         return 1;
     }
 
-    /*bool running = true;
-
-    while (running) {
-        SDL_Event event;
-        while (SDL_PollEvent(&event)) {
-            if (event.type == SDL_EVENT_QUIT) {
-                running = false;
-            }
-        }
-
-        SDL_SetRenderDrawColor(renderer, 0, 0, 0, 0);
-        SDL_RenderClear(renderer);
-        SDL_RenderPresent(renderer);
-    }
-    SDL_DestroyRenderer(renderer);
-    SDL_DestroyWindow(window);*/
-
-    if (A90::drawStillFace((assetsDir / "RANSOM-still-face.png").c_str())) {
-        std::cerr << "ERROR: Failed to load still face image.\n";
+   // ma_engine_play_sound(&engine, (assetsDir / "RANSOM-intro.wav").c_str(),
+                         //NULL);
+    IntroResult res;
+    if ((res = Ransom::drawIntro(
+             SCR_DIMS, (assetsDir / "RANSOM-small-face.png").c_str())) == IntroResult::Error) {
+        std::cerr << "ERROR: Failed to draw still face image.\n";
         SDL_Quit();
         return 1;
+    }
+    if (res == IntroResult::Moved) {
+        SDL_Log("lol u moved");
     }
     SDL_Quit();
     return 0;
