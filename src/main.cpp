@@ -1,11 +1,14 @@
 #include "RANSOM.hpp"
+#include "SDL3/SDL_log.h"
 #include "point-color.hpp"
+#include "sound.hpp"
 #include <SDL3/SDL.h>
+#include <SDL3/SDL_main.h>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
-#include <iostream>
 #include <optional>
+#include <stdexcept>
 
 #define PROGRAM_NAME "A-90-RANSOM"
 using Ransom::IntroResult;
@@ -96,33 +99,57 @@ std::optional<Point2<>> getScreenResolution() {
     return Point2{mode->w, mode->h};
 }
 
-int main() {
-    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO)) {
-        SDL_Log("SDL_Init failed: %s", SDL_GetError());
-        return 1;
-    }
-    const Point2 SCR_DIMS{getScreenResolution().value()};
+// false = success, true = fail
+bool procedure(Point2<int> SCR_DIMS) {
 
     fs::path assetsDir;
     try {
         assetsDir = findAssetsPath().value();
     } catch (const std::bad_optional_access&) {
-        std::cerr << "ERROR: No assets folder path found.\n";
-        return 1;
+        SDL_Log("ERROR: No assets folder path found.");
+        return true;
     }
 
-   // ma_engine_play_sound(&engine, (assetsDir / "RANSOM-intro.wav").c_str(),
-                         //NULL);
+    Sound sound;
+    try {
+        sound = Sound{(assetsDir / "RANSOM-intro.wav").c_str()};
+    } catch (const std::runtime_error& e) {
+        SDL_Log("ERROR: Failed to load sound: %s", e.what());
+        return true;
+    }
+
     IntroResult res;
     if ((res = Ransom::drawIntro(
-             SCR_DIMS, (assetsDir / "RANSOM-small-face.png").c_str())) == IntroResult::Error) {
-        std::cerr << "ERROR: Failed to draw still face image.\n";
+             SCR_DIMS, (assetsDir / "RANSOM-small-face.png").c_str())) ==
+        IntroResult::Error) {
+        SDL_Log("ERROR: Failed to draw still face image.");
         SDL_Quit();
-        return 1;
+        return true;
     }
     if (res == IntroResult::Moved) {
         SDL_Log("lol u moved");
     }
+    // SDL_CloseAudioDevice(device);
+    /*SDL_DestroyAudioStream(stream);
+    SDL_free(data);*/
+    return false;
+}
+
+int main([[maybe_unused]] int argc, [[maybe_unused]] char* argv[]) {
+    SDL_srand(0);
+
+    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO)) {
+        SDL_Log("ERROR: SDL_Init failed: %s", SDL_GetError());
+        return 1;
+    }
+    const Point2 SCR_DIMS{getScreenResolution().value()};
+    // Delete RAII objects before SDL_Quit()
+    if (procedure(SCR_DIMS)) {
+        SDL_Log("An error occured when running the program.");
+        SDL_Quit();
+        return 0;
+    }
+
     SDL_Quit();
     return 0;
 }

@@ -15,7 +15,7 @@ add_subdirectory(external/SDL_image EXCLUDE_FROM_ALL)
 add_executable(${PROJECT_NAME}
   src/main.cpp
   src/RANSOM.cpp
-  src/gRandom.cpp
+  src/sound.cpp
 )
 
 target_include_directories(${PROJECT_NAME} PRIVATE include)
