@@ -1,5 +1,5 @@
-#ifndef P2D_HPP
-#define P2D_HPP
+#ifndef POINT_COLOR_HPP
+#define POINT_COLOR_HPP
 
 #include <concepts>
 
@@ -15,7 +15,7 @@ concept Numeric = std::integral<T> || std::floating_point<T>;
 
 template <Numeric T = int> struct Point2 {
     T x, y;
-    constexpr Point2(T x = 0, T y = 0) : x(x), y(y) {}
+    constexpr explicit Point2(T x = 0, T y = 0) : x(x), y(y) {}
     constexpr Point2 operator+(Point2 o) const {
         return Point2{x + o.x, y + o.y};
     }

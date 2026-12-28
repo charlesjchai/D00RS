@@ -1,7 +1,7 @@
 #include "RANSOM.hpp"
-#include "SDL3/SDL_log.h"
+#include <SDL3/SDL_log.h>
 #include "point-color.hpp"
-#include "sound.hpp"
+#include "wrappers.hpp"
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 #include <cstdlib>
@@ -9,14 +9,16 @@
 #include <filesystem>
 #include <optional>
 #include <stdexcept>
+#include <string>
 
 #define PROGRAM_NAME "A-90-RANSOM"
-using Ransom::IntroResult;
+using namespace Ransom;
 
 #ifdef _WIN32
 #include <windows.h>
 #endif
 namespace fs = std::filesystem;
+namespace {
 /**
  * @brief Finds the assets folder path.
  *
@@ -32,10 +34,9 @@ namespace fs = std::filesystem;
  */
 std::optional<fs::path> findAssetsPath() {
     // 1. Environment variable
-    if (const char* env_p = std::getenv("A90_RANSOM_ASSETS_PATH")) {
-        if (fs::is_directory(env_p)) {
-            return env_p;
-        }
+    if (const char* env_p = std::getenv("A90_RANSOM_ASSETS_PATH");
+        env_p && fs::is_directory(env_p)) {
+        return env_p;
         // ENV is invalid, continue!
     }
 
@@ -112,16 +113,17 @@ bool procedure(Point2<int> SCR_DIMS) {
 
     Sound sound;
     try {
-        sound = Sound{(assetsDir / "RANSOM-intro.wav").c_str()};
+        sound = Sound{(assetsDir / "RANSOM-intro.wav").string()};
     } catch (const std::runtime_error& e) {
         SDL_Log("ERROR: Failed to load sound: %s", e.what());
         return true;
     }
 
     IntroResult res;
-    if ((res = Ransom::drawIntro(
-             SCR_DIMS, (assetsDir / "RANSOM-small-face.png").c_str())) ==
-        IntroResult::Error) {
+    if ((res = drawIntro(
+             SCR_DIMS, (assetsDir / "RANSOM-small-face.png").string(),
+             (assetsDir / "RANSOM-stop.png").string(),
+             (assetsDir / "static").string(), ".png")) == IntroResult::Error) {
         SDL_Log("ERROR: Failed to draw still face image.");
         SDL_Quit();
         return true;
@@ -129,11 +131,9 @@ bool procedure(Point2<int> SCR_DIMS) {
     if (res == IntroResult::Moved) {
         SDL_Log("lol u moved");
     }
-    // SDL_CloseAudioDevice(device);
-    /*SDL_DestroyAudioStream(stream);
-    SDL_free(data);*/
     return false;
 }
+} // namespace
 
 int main([[maybe_unused]] int argc, [[maybe_unused]] char* argv[]) {
     SDL_srand(0);

@@ -2,6 +2,7 @@
 #define RANSOM_HPP
 
 #include "point-color.hpp"
+#include <string>
 namespace Ransom {
 enum class IntroResult {
     Error = -1,
@@ -12,11 +13,13 @@ enum class IntroResult {
  * @brief Draws the initial "stay still" face of Ransom.
  * Creates a window, draws the face, and exits.
  * @param img The path to the drawn image.
- * @returns Returns 0 if the player stayed still, 1 if they did not and -1 if
- * there was an error.
+ * @returns Returns an IntroResult depending on if there was an error or not.
  * @warning SDL video must be initialized.
  */
-IntroResult drawIntro(Point2<int> screenDims, const char* img);
+IntroResult drawIntro(Point2<int> screenDims, const std::string& faceImg,
+                      const std::string& signImg,
+                      const std::string& staticImgPrefix,
+                      const std::string& staticImgSuffix);
 } // namespace Ransom
 
 #endif

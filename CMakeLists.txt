@@ -15,7 +15,7 @@ add_subdirectory(external/SDL_image EXCLUDE_FROM_ALL)
 add_executable(${PROJECT_NAME}
   src/main.cpp
   src/RANSOM.cpp
-  src/sound.cpp
+  src/wrappers.cpp
 )
 
 target_include_directories(${PROJECT_NAME} PRIVATE include)
@@ -23,9 +23,3 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
   SDL3::SDL3
   SDL3_image::SDL3_image
 )
-
-if(MSVC)
-  target_compile_options(${PROJECT_NAME} PRIVATE /W3)
-else()
-  target_compile_options(${PROJECT_NAME} PRIVATE -Wall -Wextra)
-endif()
