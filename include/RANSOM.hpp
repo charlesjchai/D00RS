@@ -1,7 +1,7 @@
 #ifndef RANSOM_HPP
 #define RANSOM_HPP
 
-#include "point-color.hpp"
+#include "base.hpp"
 #include <string>
 namespace Ransom {
 enum class IntroResult {
@@ -16,10 +16,11 @@ enum class IntroResult {
  * @returns Returns an IntroResult depending on if there was an error or not.
  * @warning SDL video must be initialized.
  */
-IntroResult drawIntro(Point2<int> screenDims, const std::string& faceImg,
-                      const std::string& signImg,
+IntroResult drawIntro(Point2<int> screenDims, const std::string& soundPath,
+                      const std::string& faceImg, const std::string& signImg,
                       const std::string& staticImgPrefix,
                       const std::string& staticImgSuffix);
 } // namespace Ransom
 
+bool drawJumpscare(Point2<int> screenDims, const std::string& soundPath, const std::string& jumpscareImg);
 #endif

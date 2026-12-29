@@ -15,6 +15,7 @@ add_subdirectory(external/SDL_image EXCLUDE_FROM_ALL)
 add_executable(${PROJECT_NAME}
   src/main.cpp
   src/RANSOM.cpp
+  src/base.cpp
   src/wrappers.cpp
 )
 
@@ -23,3 +24,8 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
   SDL3::SDL3
   SDL3_image::SDL3_image
 )
+
+if(APPLE)
+    target_compile_options(${PROJECT_NAME} PRIVATE -fexperimental-library)
+    target_link_options(${PROJECT_NAME} PRIVATE -fexperimental-library)
+endif()

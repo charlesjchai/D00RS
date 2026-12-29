@@ -1,14 +1,11 @@
 #include "RANSOM.hpp"
-#include <SDL3/SDL_log.h>
-#include "point-color.hpp"
-#include "wrappers.hpp"
+#include "base.hpp"
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <optional>
-#include <stdexcept>
 #include <string>
 
 #define PROGRAM_NAME "A-90-RANSOM"
@@ -100,38 +97,38 @@ std::optional<Point2<>> getScreenResolution() {
     return Point2{mode->w, mode->h};
 }
 
-// false = success, true = fail
-bool procedure(Point2<int> SCR_DIMS) {
-
+// true = success, false = fail
+bool procedure() {
+    const Point2 SCR_DIMS{getScreenResolution().value()};
     fs::path assetsDir;
     try {
         assetsDir = findAssetsPath().value();
     } catch (const std::bad_optional_access&) {
         SDL_Log("ERROR: No assets folder path found.");
-        return true;
-    }
-
-    Sound sound;
-    try {
-        sound = Sound{(assetsDir / "RANSOM-intro.wav").string()};
-    } catch (const std::runtime_error& e) {
-        SDL_Log("ERROR: Failed to load sound: %s", e.what());
-        return true;
+        return false;
     }
 
     IntroResult res;
-    if ((res = drawIntro(
-             SCR_DIMS, (assetsDir / "RANSOM-small-face.png").string(),
-             (assetsDir / "RANSOM-stop.png").string(),
-             (assetsDir / "static").string(), ".png")) == IntroResult::Error) {
-        SDL_Log("ERROR: Failed to draw still face image.");
+    if ((res = drawIntro(SCR_DIMS, (assetsDir / "RANSOM-intro.wav").string(),
+                         (assetsDir / "RANSOM-small-face.png").string(),
+                         (assetsDir / "RANSOM-stop.png").string(),
+                         (assetsDir / "static").string(), ".png")) ==
+        IntroResult::Error) {
+        SDL_Log("ERROR: Failed to draw ransom's intro.");
         SDL_Quit();
-        return true;
+        return false;
     }
     if (res == IntroResult::Moved) {
         SDL_Log("lol u moved");
+        SDL_Delay(30);
+        if (!drawJumpscare(SCR_DIMS, (assetsDir / "RANSOM-scream.wav").string(),
+                           (assetsDir / "RANSOM-scary.png").string())) {
+            SDL_Log("ERROR: Failed to draw ransom's jumpscare.");
+            SDL_Quit();
+            return false;
+        }
     }
-    return false;
+    return true;
 }
 } // namespace
 
@@ -142,9 +139,8 @@ int main([[maybe_unused]] int argc, [[maybe_unused]] char* argv[]) {
         SDL_Log("ERROR: SDL_Init failed: %s", SDL_GetError());
         return 1;
     }
-    const Point2 SCR_DIMS{getScreenResolution().value()};
     // Delete RAII objects before SDL_Quit()
-    if (procedure(SCR_DIMS)) {
+    if (!procedure()) {
         SDL_Log("An error occured when running the program.");
         SDL_Quit();
         return 0;

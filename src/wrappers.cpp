@@ -1,7 +1,5 @@
 #include "wrappers.hpp"
-#include "SDL3/SDL_audio.h"
-#include "SDL3/SDL_render.h"
-#include "SDL3/SDL_video.h"
+#include <SDL3/SDL.h>
 
 void Ransom::StreamDeleter::operator()(SDL_AudioStream* stream) const {
     SDL_DestroyAudioStream(stream);

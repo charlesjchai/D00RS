@@ -1,7 +1,8 @@
-#ifndef POINT_COLOR_HPP
-#define POINT_COLOR_HPP
+#ifndef BASE_HPP
+#define BASE_HPP
 
 #include <concepts>
+#include <random>
 
 /**
  * UnRAPS a Point into its x and y components.
@@ -75,5 +76,16 @@ template <Numeric T = int> struct Point2 {
 #define RGBUnRAP(c) (c).r, (c).g, (c).b
 // Same, but WITH alpha!
 #define RGBAUnRAP(c) (c).r, (c).g, (c).b, (c).a
+
+std::mt19937_64 fullSeedMt64();
+extern thread_local std::mt19937_64 gRand;
+/**
+ * @brief Generates a random integer from [0, max] inclusive.
+ */
+int randInt(int max);
+/**
+ * @brief Generates a random integer from [min, max] inclusive.
+ */
+int randInt(int min, int max);
 
 #endif
