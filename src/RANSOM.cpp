@@ -24,7 +24,15 @@ namespace {
  *
  * @param texture The texture to be mapped.
  * @param height The height of the screen.
+<<<<<<< HEAD
  * @note This function uses ARGB ordering.
+=======
+ * @param function The function to be applied, taking in a reference to a
+ * uint32_t.
+ * @note This function uses ARGB ordering.
+ * @warning This function uses std::execution::par_unseq, so make sure to follow
+ * its rules in the function argument.
+>>>>>>> 9890209 (Add jumpscare part 1)
  */
 void mapTexture(SDL_Texture* texture, int height,
                 std::function<void(std::uint32_t&)> function) {
@@ -208,6 +216,10 @@ IntroResult Ransom::drawIntro(Point2<int> screenDims,
     return triggered;
 }
 
+/**
+ * The animation first jumpscares the player, shows a downloading
+ * loading bar, and flashes the screen red.
+ */
 bool drawJumpscare(Point2<int> screenDims, const std::string& soundPath,
                    const std::string& jumpscareImg) {
     // Size of the jumpscare
@@ -311,13 +323,14 @@ bool drawJumpscare(Point2<int> screenDims, const std::string& soundPath,
                               static_cast<float>(h / 2.0 - newDims.y / 2.0) +
                                   std::sinf(range(mt)) * SHAKE_INTENSITY,
                               newDims.x, newDims.y};
-            // Turn it red every 200 ms
-            constexpr int REDDEN_INTERVAL = 50;
-            if (SDL_GetTicks() / REDDEN_INTERVAL % 2 == 0) {
-                SDL_Log("hi_");
+            // Turn it red and tilt every 50 ms
+            constexpr int REDDEN_TILT_INTERVAL = 50;
+            if (SDL_GetTicks() / REDDEN_TILT_INTERVAL % 2 == 0) {
                 SDL_SetTextureColorMod(jumpscare.get(), 255, 0, 0);
-                SDL_RenderTexture(renderer.get(), jumpscare.get(), nullptr,
-                                  &dstRect);
+                SDL_RenderTextureRotated(
+                    renderer.get(), jumpscare.get(), nullptr, &dstRect,
+                    std::uniform_real_distribution{-5.0, 5.0}(mt), NULL,
+                    SDL_FLIP_NONE);
                 SDL_SetTextureColorMod(jumpscare.get(), 255, 255, 255);
             } else
                 SDL_RenderTexture(renderer.get(), jumpscare.get(), nullptr,
