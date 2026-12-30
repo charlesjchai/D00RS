@@ -1,9 +1,6 @@
 #include "RANSOM.hpp"
-#include "SDL3/SDL_events.h"
 #include "SDL3/SDL_render.h"
-#include "SDL3/SDL_timer.h"
-#include "SDL3/SDL_video.h"
-#include "base.hpp"
+#include "shared.hpp"
 #include "wrappers.hpp"
 #include <SDL3/SDL.h>
 #include <SDL3_image/SDL_image.h>
@@ -12,6 +9,7 @@
 #include <execution>
 #include <functional>
 #include <random>
+#include <variant>
 
 using Ransom::IntroResult;
 using Ransom::RendererPtr;
@@ -180,7 +178,8 @@ IntroResult Ransom::drawIntro(Point2<int> screenDims,
                 state == State::Stop)
                 SDL_SetRenderDrawColor(renderer.get(), 45, 0, 0, 255);
             else
-                SDL_SetRenderDrawColor(renderer.get(), 0, 0, 0, 0);
+                SDL_SetRenderDrawColor(renderer.get(),
+                                       RGBAUnRAP(CColor::CLEAR));
             SDL_RenderClear(renderer.get());
             if (state == State::Static) {
                 // Red static
@@ -198,15 +197,12 @@ IntroResult Ransom::drawIntro(Point2<int> screenDims,
                 static_cast<float>(w / 2.0 - FACE_DIMS.x / 2.0),
                 static_cast<float>(h / 2.0 - FACE_DIMS.y / 2.0), FACE_DIMS.x,
                 FACE_DIMS.y};
-            if (state == State::Static) {
+            if (state == State::Static)
                 // Turn face red when static appears
-                SDL_SetTextureColorMod(face.get(), 255, 0, 0);
-                SDL_RenderTexture(renderer.get(), face.get(), nullptr,
-                                  &centerBounds);
-                SDL_SetTextureColorMod(face.get(), 255, 255, 255);
-            }
+                SDL_SetTextureColorMod(face.get(), RGBUnRAP(CColor::RED));
             SDL_RenderTexture(renderer.get(), face.get(), nullptr,
                               &centerBounds);
+            SDL_SetTextureColorMod(face.get(), RGBUnRAP(CColor::WHITE));
             if (state == State::Stop)
                 SDL_RenderTexture(renderer.get(), stopSign.get(), nullptr,
                                   &centerBounds);
@@ -217,13 +213,16 @@ IntroResult Ransom::drawIntro(Point2<int> screenDims,
 }
 
 /**
- * The animation first jumpscares the player, shows a downloading
- * loading bar, and flashes the screen red.
+ * The animation first jumpscares the player with flashing red and white
+ * static. It then shows a downloading loading bar with static starting
+ * white and turning red. And at the end it flashes the screen red.
  */
 bool drawJumpscare(Point2<int> screenDims, const std::string& soundPath,
                    const std::string& jumpscareImg) {
     // Size of the jumpscare
-    constexpr Point2 JUMPSCARE_DIMS{640, 640};
+    constexpr Point2 JUMPSCARE_DIMS{630, 630};
+    // Size of download bar
+    constexpr Point2 DOWNLOAD_DIMS{750, 50};
     Ransom::Sound sound;
     try {
         sound = Ransom::Sound{soundPath};
@@ -247,6 +246,9 @@ bool drawJumpscare(Point2<int> screenDims, const std::string& soundPath,
     TexturePtr staticTexture{SDL_CreateTexture(
         renderer.get(), SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING,
         screenDims.x, screenDims.y)};
+    TexturePtr downloadBar{
+        SDL_CreateTexture(renderer.get(), SDL_PIXELFORMAT_RGBA8888,
+                          SDL_TEXTUREACCESS_TARGET, PointUnRAP(DOWNLOAD_DIMS))};
     if (!jumpscare || !staticTexture) {
         SDL_Log("ERROR: Failed to create texture: %s", SDL_GetError());
         return false;
@@ -256,23 +258,32 @@ bool drawJumpscare(Point2<int> screenDims, const std::string& soundPath,
     SDL_SetRenderVSync(renderer.get(), 1);
     SDL_RaiseWindow(window.get());
 
-    enum class State {
-        Jumpscare,
-        Downloading,
-        Ending,
+    // I yearn for Rust
+    struct StateJumpscare {
+        std::uint64_t startTick;
     };
-    State state{State::Jumpscare};
+    struct StateDownloading {
+        std::uint64_t startTick;
+        // Between 0-10
+        std::uint8_t progress;
+    };
+    struct StateEnding {
+        std::uint64_t startTick;
+        // Color starts white, then turns red
+        std::uint8_t redness;
+    };
+    using State = std::variant<StateJumpscare, StateDownloading, StateEnding>;
     std::uint64_t start = SDL_GetTicks();
+    State state{StateJumpscare{start}};
     enum class Flag : std::uint8_t {
         Static = 1 << 0,
     };
     std::uint8_t flags{static_cast<std::uint8_t>(Flag::Static)};
-    // Used for when the elements shake
-    std::uint64_t clock{SDL_GetTicks()};
-    std::uint64_t accumulator{};
 
     constexpr int ANIMATION_DURATION = 2400;
-    constexpr int INITIAL_PHASE = 1120;
+    constexpr int INITIAL_PHASE = 0;
+    constexpr int DOWNLOAD_PHASE = 1120;
+    constexpr int ENDING_PHASE = 2000;
 
     while (start + ANIMATION_DURATION > SDL_GetTicks()) {
         SDL_Event event;
@@ -281,30 +292,70 @@ bool drawJumpscare(Point2<int> screenDims, const std::string& soundPath,
                 SDL_RaiseWindow(window.get());
         }
 
-        if (state != State::Downloading &&
-            start + INITIAL_PHASE < SDL_GetTicks()) {
-            state = State::Downloading;
+        if (!std::holds_alternative<StateDownloading>(state) &&
+            start + DOWNLOAD_PHASE < SDL_GetTicks()) {
+            // Draw downloading bar
+            SDL_SetRenderTarget(renderer.get(), downloadBar.get());
+            SDL_SetRenderDrawColor(renderer.get(), 220, 50, 50, 255);
+            SDL_RenderClear(renderer.get());
+            constexpr int OUTLINE_THICKNESS = 2;
+            SDL_FRect inside{OUTLINE_THICKNESS, OUTLINE_THICKNESS,
+                             DOWNLOAD_DIMS.x - OUTLINE_THICKNESS * 2,
+                             DOWNLOAD_DIMS.y - OUTLINE_THICKNESS * 2};
+            SDL_SetRenderDrawColor(renderer.get(), RGBAUnRAP(CColor::BLACK));
+            SDL_RenderFillRect(renderer.get(), &inside);
+            SDL_SetRenderTarget(renderer.get(), nullptr);
+            state = StateDownloading{.startTick = SDL_GetTicks()};
+        }
+        if (!std::holds_alternative<StateEnding>(state) &&
+            start + ENDING_PHASE < SDL_GetTicks()) {
+            flags &= ~static_cast<std::uint8_t>(Flag::Static);
+            state = StateEnding{.startTick = SDL_GetTicks()};
         }
 
-        std::uint64_t frameTime = SDL_GetTicks() - clock;
-        clock = SDL_GetTicks();
-        // Prevent spiral of death if the window lags
-        if (frameTime > 250)
-            frameTime = 250;
-        accumulator += frameTime;
-
-        SDL_SetRenderDrawColor(renderer.get(), 0, 0, 0, 255);
+        SDL_SetRenderDrawColor(renderer.get(), RGBAUnRAP(CColor::BLACK));
         SDL_RenderClear(renderer.get());
         if (flags & static_cast<std::uint8_t>(Flag::Static)) {
-            mapTexture(staticTexture.get(), screenDims.y, [](std::uint32_t& p) {
-                p = (0xFF << 24) | (randInt(255) << 16);
-            });
+            constexpr int AVERAGE_FLASH_DURATION = 200;
+            // Make static white every ~200 ms
+            if (std::holds_alternative<StateJumpscare>(state) &&
+                SDL_GetTicks() / randInt(AVERAGE_FLASH_DURATION * 2) % 2)
+                mapTexture(staticTexture.get(), screenDims.y,
+                           [](std::uint32_t& p) {
+                               double val{std::clamp(
+                                   std::normal_distribution<double>{
+                                       127.5, 127.5}(gRand),
+                                   0.0, 255.0)};
+                               std::uint32_t a{static_cast<std::uint32_t>(val)};
+                               p = (a << 24) | (a << 16) | (a << 8) | a;
+                           });
+            else if (const StateDownloading* statePtr =
+                         std::get_if<StateDownloading>(&state)) {
+                mapTexture(staticTexture.get(), screenDims.y,
+                           [statePtr](std::uint32_t& p) {
+                               std::uint32_t a{randInt<std::uint32_t>(255)};
+                               // Slowly turn static from white to red depending
+                               // on frame
+                               float redness{std::clamp(
+                                   1 - (SDL_GetTicks() - statePtr->startTick) /
+                                           static_cast<float>(ENDING_PHASE -
+                                                              DOWNLOAD_PHASE),
+                                   0.0f, 1.0f)};
+                               std::uint32_t decreaser{
+                                   static_cast<uint32_t>(a * redness)};
+                               p = (0xFF << 24) | (a << 16) | (decreaser << 8) |
+                                   decreaser;
+                           });
+            } else
+                mapTexture(staticTexture.get(), screenDims.y,
+                           [](std::uint32_t& p) {
+                               p = (0xFF << 24) | (randInt(255) << 16);
+                           });
             SDL_RenderTextureTiled(renderer.get(), staticTexture.get(), nullptr,
                                    1.0f, nullptr);
         }
-        if (state == State::Jumpscare) {
-            int w, h;
-            SDL_GetWindowSize(window.get(), &w, &h);
+        if (const StateJumpscare* statePtr =
+                std::get_if<StateJumpscare>(&state)) {
             // Shift every 40 miliseconds
             std::mt19937_64 mt{SDL_GetTicks() / 40};
             std::uniform_real_distribution<float> range{0.0f, 360.0f};
@@ -314,10 +365,14 @@ bool drawJumpscare(Point2<int> screenDims, const std::string& soundPath,
             Point2<float> newDims{
                 static_cast<float>(
                     JUMPSCARE_DIMS.x *
-                    ((SDL_GetTicks() - start) * GROWTH_FACTOR + 0.8)),
+                    ((SDL_GetTicks() - statePtr->startTick) * GROWTH_FACTOR +
+                     1)),
                 static_cast<float>(
                     JUMPSCARE_DIMS.y *
-                    ((SDL_GetTicks() - start) * GROWTH_FACTOR + 0.8))};
+                    ((SDL_GetTicks() - statePtr->startTick) * GROWTH_FACTOR +
+                     1))};
+            int w, h;
+            SDL_GetWindowSize(window.get(), &w, &h);
             SDL_FRect dstRect{static_cast<float>(w / 2.0 - newDims.x / 2.0) +
                                   std::cosf(range(mt)) * SHAKE_INTENSITY,
                               static_cast<float>(h / 2.0 - newDims.y / 2.0) +
@@ -325,16 +380,39 @@ bool drawJumpscare(Point2<int> screenDims, const std::string& soundPath,
                               newDims.x, newDims.y};
             // Turn it red and tilt every 50 ms
             constexpr int REDDEN_TILT_INTERVAL = 50;
-            if (SDL_GetTicks() / REDDEN_TILT_INTERVAL % 2 == 0) {
-                SDL_SetTextureColorMod(jumpscare.get(), 255, 0, 0);
+            if (SDL_GetTicks() / REDDEN_TILT_INTERVAL % 2) {
+                SDL_SetTextureColorMod(jumpscare.get(), RGBUnRAP(CColor::RED));
                 SDL_RenderTextureRotated(
                     renderer.get(), jumpscare.get(), nullptr, &dstRect,
                     std::uniform_real_distribution{-5.0, 5.0}(mt), NULL,
                     SDL_FLIP_NONE);
-                SDL_SetTextureColorMod(jumpscare.get(), 255, 255, 255);
+                SDL_SetTextureColorMod(jumpscare.get(),
+                                       RGBUnRAP(CColor::WHITE));
             } else
                 SDL_RenderTexture(renderer.get(), jumpscare.get(), nullptr,
                                   &dstRect);
+        } else if (StateDownloading* statePtr =
+                       std::get_if<StateDownloading>(&state)) {
+            int w, h;
+            SDL_GetWindowSize(window.get(), &w, &h);
+            SDL_FRect dstRect{
+                static_cast<float>(w / 2.0 - DOWNLOAD_DIMS.x / 2.0),
+                static_cast<float>(h / 2.0 - DOWNLOAD_DIMS.y / 2.0 + 50),
+                DOWNLOAD_DIMS.x, DOWNLOAD_DIMS.y};
+            SDL_RenderTexture(renderer.get(), downloadBar.get(), nullptr,
+                              &dstRect);
+            constexpr int PROGRESS_INTERVAL = 100;
+            if (statePtr->startTick + statePtr->progress * PROGRESS_INTERVAL <=
+                SDL_GetTicks()) {
+                statePtr->progress++;
+            }
+        } else {
+            // Ending
+            auto& stateEnd{std::get<StateEnding>(state)};
+            SDL_SetRenderDrawColor(renderer.get(), 255, 255 - stateEnd.redness,
+                                   255 - stateEnd.redness, 255);
+            SDL_RenderClear(renderer.get());
+            stateEnd.redness = (SDL_GetTicks() - stateEnd.startTick);
         }
         SDL_RenderPresent(renderer.get());
     }

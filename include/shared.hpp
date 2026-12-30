@@ -1,6 +1,7 @@
 #ifndef BASE_HPP
 #define BASE_HPP
 
+#include <SDL3/SDL_pixels.h>
 #include <concepts>
 #include <random>
 
@@ -70,6 +71,12 @@ template <Numeric T = int> struct Point2 {
     }
 };
 
+namespace CColor {
+constexpr SDL_Color BLACK{0, 0, 0, 255};
+constexpr SDL_Color RED{255, 0, 0, 255};
+constexpr SDL_Color WHITE{255, 255, 255, 255};
+constexpr SDL_Color CLEAR{0, 0, 0, 0};
+} // namespace CColor
 /**
  * @brief UnRAPs an SDL_Color, with no alpha
  */
@@ -79,13 +86,18 @@ template <Numeric T = int> struct Point2 {
 
 std::mt19937_64 fullSeedMt64();
 extern thread_local std::mt19937_64 gRand;
+
 /**
  * @brief Generates a random integer from [0, max] inclusive.
  */
-int randInt(int max);
+template <std::integral T = int> static inline T randInt(T max) {
+    return std::uniform_int_distribution<T>(0, max)(gRand);
+}
 /**
  * @brief Generates a random integer from [min, max] inclusive.
  */
-int randInt(int min, int max);
+template <std::integral T = int> static inline T randInt(T min, T max) {
+    return std::uniform_int_distribution<T>(min, max)(gRand);
+}
 
 #endif

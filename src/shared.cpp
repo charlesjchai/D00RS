@@ -1,4 +1,4 @@
-#include "base.hpp"
+#include "shared.hpp"
 #include <random>
 
 std::mt19937_64 fullSeedMt64() {
@@ -9,9 +9,3 @@ std::mt19937_64 fullSeedMt64() {
     return std::mt19937_64(seq);
 }
 thread_local std::mt19937_64 gRand = fullSeedMt64();
-int randInt(int max) {
-    return std::uniform_int_distribution<int>(0, max)(gRand);
-}
-int randInt(int min, int max) {
-    return std::uniform_int_distribution<int>(min, max)(gRand);
-}

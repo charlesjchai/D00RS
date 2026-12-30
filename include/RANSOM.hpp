@@ -1,8 +1,9 @@
 #ifndef RANSOM_HPP
 #define RANSOM_HPP
 
-#include "base.hpp"
+#include "shared.hpp"
 #include <string>
+
 namespace Ransom {
 enum class IntroResult {
     Error = -1,
@@ -22,5 +23,6 @@ IntroResult drawIntro(Point2<int> screenDims, const std::string& soundPath,
                       const std::string& staticImgSuffix);
 } // namespace Ransom
 
-bool drawJumpscare(Point2<int> screenDims, const std::string& soundPath, const std::string& jumpscareImg);
+bool drawJumpscare(Point2<int> screenDims, const std::string& soundPath,
+                   const std::string& jumpscareImg);
 #endif

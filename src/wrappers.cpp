@@ -1,9 +1,6 @@
 #include "wrappers.hpp"
 #include <SDL3/SDL.h>
 
-void Ransom::StreamDeleter::operator()(SDL_AudioStream* stream) const {
-    SDL_DestroyAudioStream(stream);
-}
 Ransom::Sound::Sound(const std::string& path) {
     SDL_AudioSpec spec;
     if (!SDL_LoadWAV(path.data(), &spec, &data, &audioLen))
@@ -24,8 +21,10 @@ Ransom::Sound::Sound(SDL_AudioStream* stream, std::uint8_t* data,
                      std::uint32_t audioLen)
     : stream(stream), data(data), audioLen(audioLen) {}
 
-bool Ransom::Sound::play() { return SDL_ResumeAudioStreamDevice(stream.get()); }
 bool Ransom::Sound::pause() { return SDL_PauseAudioStreamDevice(stream.get()); }
+bool Ransom::Sound::resume() {
+    return SDL_ResumeAudioStreamDevice(stream.get());
+}
 
 const SDL_AudioStream* Ransom::Sound::getStream() const { return stream.get(); }
 const std::uint8_t* Ransom::Sound::getData() const { return data; }
@@ -35,13 +34,3 @@ void Ransom::Sound::setStream(SDL_AudioStream* stream) {
 }
 void Ransom::Sound::setData(std::uint8_t* data) { this->data = data; }
 void Ransom::Sound::setLen(std::uint32_t len) { audioLen = len; }
-
-void Ransom::WindowDeleter::operator()(SDL_Window* window) const {
-    SDL_DestroyWindow(window);
-}
-void Ransom::RendererDeleter::operator()(SDL_Renderer* renderer) const {
-    SDL_DestroyRenderer(renderer);
-}
-void Ransom::TextureDeleter::operator()(SDL_Texture* texture) const {
-    SDL_DestroyTexture(texture);
-}

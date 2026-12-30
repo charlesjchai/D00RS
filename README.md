@@ -1,4 +1,5 @@
 # A-90 RANSOM
+Epilepsy warning, use with caution
 ## Description
 I'm trying to recreate A-90/RANSOM's attack from roblox DOORS. 
 
