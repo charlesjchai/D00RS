@@ -26,7 +26,7 @@ bool Ransom::Sound::resume() {
     return SDL_ResumeAudioStreamDevice(stream.get());
 }
 
-const SDL_AudioStream* Ransom::Sound::getStream() const { return stream.get(); }
+SDL_AudioStream* Ransom::Sound::getStream() const { return stream.get(); }
 const std::uint8_t* Ransom::Sound::getData() const { return data; }
 std::uint32_t Ransom::Sound::getLen() const { return audioLen; }
 void Ransom::Sound::setStream(SDL_AudioStream* stream) {

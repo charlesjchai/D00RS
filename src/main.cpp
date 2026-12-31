@@ -1,7 +1,9 @@
 #include "RANSOM.hpp"
 #include "shared.hpp"
+#include "wrappers.hpp"
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
+#include <SDL3_ttf/SDL_ttf.h>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
@@ -111,22 +113,29 @@ bool procedure() {
     IntroResult res;
     if ((res = drawIntro(SCR_DIMS, (assetsDir / "RANSOM-intro.wav").string(),
                          (assetsDir / "RANSOM-small-face.png").string(),
-                         (assetsDir / "RANSOM-stop.png").string(),
-                         (assetsDir / "static").string(), ".png")) ==
+                         (assetsDir / "RANSOM-stop.png").string())) ==
         IntroResult::Error) {
         SDL_Log("ERROR: Failed to draw ransom's intro.");
         SDL_Quit();
         return false;
     }
-    if (res == IntroResult::Moved) {
-        SDL_Log("lol u moved");
-        SDL_Delay(30);
-        if (!drawJumpscare(SCR_DIMS, (assetsDir / "RANSOM-scream.wav").string(),
-                           (assetsDir / "RANSOM-scary.png").string())) {
-            SDL_Log("ERROR: Failed to draw ransom's jumpscare.");
-            SDL_Quit();
-            return false;
-        }
+    if (res != IntroResult::Moved)
+        return true;
+    SDL_Delay(30);
+    Sound sound;
+    try {
+        sound = Ransom::Sound{(assetsDir / "RANSOM-scream.wav").string()};
+    } catch (const std::runtime_error& e) {
+        SDL_Log("ERROR: Failed to load sound: %s", e.what());
+        return false;
+    }
+    if (!drawJumpscare(
+            SCR_DIMS,
+            (assetsDir / "Arimo" / "static" / "Arimo-Bold.ttf").string(),
+            (assetsDir / "RANSOM-scary.png").string())) {
+        SDL_Log("ERROR: Failed to draw ransom's jumpscare.");
+        SDL_Quit();
+        return false;
     }
     return true;
 }
@@ -135,8 +144,8 @@ bool procedure() {
 int main([[maybe_unused]] int argc, [[maybe_unused]] char* argv[]) {
     SDL_srand(0);
 
-    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO)) {
-        SDL_Log("ERROR: SDL_Init failed: %s", SDL_GetError());
+    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO) || !TTF_Init()) {
+        SDL_Log("ERROR: Initializing SDL failed: %s", SDL_GetError());
         return 1;
     }
     // Delete RAII objects before SDL_Quit()
@@ -146,6 +155,7 @@ int main([[maybe_unused]] int argc, [[maybe_unused]] char* argv[]) {
         return 0;
     }
 
+    TTF_Quit();
     SDL_Quit();
     return 0;
 }

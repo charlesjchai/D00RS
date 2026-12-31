@@ -1,20 +1,22 @@
 #include "RANSOM.hpp"
 #include "SDL3/SDL_render.h"
+#include "SDL3/SDL_video.h"
 #include "shared.hpp"
 #include "wrappers.hpp"
 #include <SDL3/SDL.h>
 #include <SDL3_image/SDL_image.h>
+#include <SDL3_ttf/SDL_ttf.h>
 #include <algorithm>
 #include <cstdint>
 #include <execution>
 #include <functional>
 #include <random>
+#include <string>
 #include <variant>
 
 using Ransom::IntroResult;
-using Ransom::RendererPtr;
-using Ransom::TexturePtr;
-using Ransom::WindowPtr;
+using Ransom::WindowPtr, Ransom::RendererPtr, Ransom::SurfacePtr,
+    Ransom::TexturePtr, Ransom::FontPtr;
 
 namespace {
 /**
@@ -22,15 +24,11 @@ namespace {
  *
  * @param texture The texture to be mapped.
  * @param height The height of the screen.
-<<<<<<< HEAD
- * @note This function uses ARGB ordering.
-=======
  * @param function The function to be applied, taking in a reference to a
  * uint32_t.
  * @note This function uses ARGB ordering.
  * @warning This function uses std::execution::par_unseq, so make sure to follow
  * its rules in the function argument.
->>>>>>> 9890209 (Add jumpscare part 1)
  */
 void mapTexture(SDL_Texture* texture, int height,
                 std::function<void(std::uint32_t&)> function) {
@@ -56,9 +54,7 @@ void mapTexture(SDL_Texture* texture, int height,
 IntroResult Ransom::drawIntro(Point2<int> screenDims,
                               const std::string& soundPath,
                               const std::string& faceImg,
-                              const std::string& signImg,
-                              const std::string& staticImgPrefix,
-                              const std::string& staticImgSuffix) {
+                              const std::string& signImg) {
     // This is the resolution of the face and the sign images
     constexpr Point2 FACE_DIMS{180, 180};
     Ransom::Sound sound;
@@ -106,8 +102,8 @@ IntroResult Ransom::drawIntro(Point2<int> screenDims,
     // Need very sharp pixelated face
     SDL_SetTextureScaleMode(face.get(), SDL_SCALEMODE_NEAREST);
     SDL_SetTextureScaleMode(staticTexture.get(), SDL_SCALEMODE_NEAREST);
-    SDL_SetRenderVSync(renderer.get(), 1);
     SDL_RaiseWindow(window.get());
+    SDL_SetRenderVSync(renderer.get(), 1);
 
     std::uint64_t start{SDL_GetTicks()};
     float mouseX, mouseY;
@@ -161,14 +157,15 @@ IntroResult Ransom::drawIntro(Point2<int> screenDims,
             SDL_SetWindowSize(window.get(), screenDims.x, screenDims.y);
             flags |= static_cast<std::uint8_t>(Flag::Centered);
         }
-        if (state != State::Stop && start + STOP_PHASE < SDL_GetTicks()) {
+        if (state < State::Stop && start + STOP_PHASE < SDL_GetTicks()) {
             SDL_GetGlobalMouseState(&mouseX, &mouseY);
+            SDL_RaiseWindow(window.get());
             state = State::Stop;
         }
-        if (state != State::Vanish && start + VANISH_PHASE < SDL_GetTicks()) {
+        if (state < State::Vanish && start + VANISH_PHASE < SDL_GetTicks()) {
             state = State::Vanish;
         }
-        if (state != State::Static && start + STATIC_PHASE < SDL_GetTicks()) {
+        if (state < State::Static && start + STATIC_PHASE < SDL_GetTicks()) {
             state = State::Static;
         }
 
@@ -194,8 +191,8 @@ IntroResult Ransom::drawIntro(Point2<int> screenDims,
             int w, h;
             SDL_GetWindowSize(window.get(), &w, &h);
             SDL_FRect centerBounds{
-                static_cast<float>(w / 2.0 - FACE_DIMS.x / 2.0),
-                static_cast<float>(h / 2.0 - FACE_DIMS.y / 2.0), FACE_DIMS.x,
+                static_cast<float>(w / 2.0f - FACE_DIMS.x / 2.0f),
+                static_cast<float>(h / 2.0f - FACE_DIMS.y / 2.0f), FACE_DIMS.x,
                 FACE_DIMS.y};
             if (state == State::Static)
                 // Turn face red when static appears
@@ -217,31 +214,30 @@ IntroResult Ransom::drawIntro(Point2<int> screenDims,
  * static. It then shows a downloading loading bar with static starting
  * white and turning red. And at the end it flashes the screen red.
  */
-bool drawJumpscare(Point2<int> screenDims, const std::string& soundPath,
+bool drawJumpscare(Point2<int> screenDims, const std::string& fontPath,
                    const std::string& jumpscareImg) {
     // Size of the jumpscare
     constexpr Point2 JUMPSCARE_DIMS{630, 630};
     // Size of download bar
     constexpr Point2 DOWNLOAD_DIMS{750, 50};
-    Ransom::Sound sound;
-    try {
-        sound = Ransom::Sound{soundPath};
-    } catch (const std::runtime_error& e) {
-        SDL_Log("ERROR: Failed to load sound: %s", e.what());
-        return false;
+    constexpr int DOWNLOAD_SECTIONS = 10;
+    WindowPtr window;
+    RendererPtr renderer;
+    {
+        SDL_Window* rawWindow;
+        SDL_Renderer* rawRenderer;
+        if (!SDL_CreateWindowAndRenderer("", PointUnRAP(screenDims),
+                                         SDL_WINDOW_TRANSPARENT |
+                                             SDL_WINDOW_BORDERLESS,
+                                         &rawWindow, &rawRenderer)) {
+            SDL_Log("ERROR: Failed to create jumpscare window/renderer: %s",
+                    SDL_GetError());
+            return false;
+        }
+        window.reset(rawWindow);
+        renderer.reset(rawRenderer);
     }
-    SDL_Window* rawWindow;
-    SDL_Renderer* rawRenderer;
-    if (!SDL_CreateWindowAndRenderer("", PointUnRAP(screenDims),
-                                     SDL_WINDOW_TRANSPARENT |
-                                         SDL_WINDOW_BORDERLESS,
-                                     &rawWindow, &rawRenderer)) {
-        SDL_Log("ERROR: Failed to create jumpscare window/renderer: %s",
-                SDL_GetError());
-        return false;
-    }
-    WindowPtr window{rawWindow};
-    RendererPtr renderer{rawRenderer};
+    FontPtr boldFont{TTF_OpenFont(fontPath.c_str(), 40)};
     TexturePtr jumpscare{IMG_LoadTexture(renderer.get(), jumpscareImg.data())};
     TexturePtr staticTexture{SDL_CreateTexture(
         renderer.get(), SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING,
@@ -249,14 +245,16 @@ bool drawJumpscare(Point2<int> screenDims, const std::string& soundPath,
     TexturePtr downloadBar{
         SDL_CreateTexture(renderer.get(), SDL_PIXELFORMAT_RGBA8888,
                           SDL_TEXTUREACCESS_TARGET, PointUnRAP(DOWNLOAD_DIMS))};
+    TexturePtr downloadText;
     if (!jumpscare || !staticTexture) {
         SDL_Log("ERROR: Failed to create texture: %s", SDL_GetError());
         return false;
     }
+
     SDL_SetTextureScaleMode(jumpscare.get(), SDL_SCALEMODE_NEAREST);
     SDL_SetTextureScaleMode(staticTexture.get(), SDL_SCALEMODE_NEAREST);
-    SDL_SetRenderVSync(renderer.get(), 1);
     SDL_RaiseWindow(window.get());
+    SDL_SetRenderVSync(renderer.get(), 1);
 
     // I yearn for Rust
     struct StateJumpscare {
@@ -280,8 +278,7 @@ bool drawJumpscare(Point2<int> screenDims, const std::string& soundPath,
     };
     std::uint8_t flags{static_cast<std::uint8_t>(Flag::Static)};
 
-    constexpr int ANIMATION_DURATION = 2400;
-    constexpr int INITIAL_PHASE = 0;
+    constexpr int ANIMATION_DURATION = 2300;
     constexpr int DOWNLOAD_PHASE = 1120;
     constexpr int ENDING_PHASE = 2000;
 
@@ -292,8 +289,13 @@ bool drawJumpscare(Point2<int> screenDims, const std::string& soundPath,
                 SDL_RaiseWindow(window.get());
         }
 
-        if (!std::holds_alternative<StateDownloading>(state) &&
+        if (std::holds_alternative<StateJumpscare>(state) &&
             start + DOWNLOAD_PHASE < SDL_GetTicks()) {
+            // Generate download text
+            SurfacePtr surface{TTF_RenderText_Blended(
+                boldFont.get(), "DOWNLOADING", 0, CColor::WHITE)};
+            downloadText.reset(
+                SDL_CreateTextureFromSurface(renderer.get(), surface.get()));
             // Draw downloading bar
             SDL_SetRenderTarget(renderer.get(), downloadBar.get());
             SDL_SetRenderDrawColor(renderer.get(), 220, 50, 50, 255);
@@ -373,9 +375,9 @@ bool drawJumpscare(Point2<int> screenDims, const std::string& soundPath,
                      1))};
             int w, h;
             SDL_GetWindowSize(window.get(), &w, &h);
-            SDL_FRect dstRect{static_cast<float>(w / 2.0 - newDims.x / 2.0) +
+            SDL_FRect dstRect{static_cast<float>(w / 2.0f - newDims.x / 2.0f) +
                                   std::cosf(range(mt)) * SHAKE_INTENSITY,
-                              static_cast<float>(h / 2.0 - newDims.y / 2.0) +
+                              static_cast<float>(h / 2.0f - newDims.y / 2.0f) +
                                   std::sinf(range(mt)) * SHAKE_INTENSITY,
                               newDims.x, newDims.y};
             // Turn it red and tilt every 50 ms
@@ -388,22 +390,81 @@ bool drawJumpscare(Point2<int> screenDims, const std::string& soundPath,
                     SDL_FLIP_NONE);
                 SDL_SetTextureColorMod(jumpscare.get(),
                                        RGBUnRAP(CColor::WHITE));
-            } else
-                SDL_RenderTexture(renderer.get(), jumpscare.get(), nullptr,
-                                  &dstRect);
+            }
+            SDL_RenderTexture(renderer.get(), jumpscare.get(), nullptr,
+                              &dstRect);
         } else if (StateDownloading* statePtr =
                        std::get_if<StateDownloading>(&state)) {
-            int w, h;
-            SDL_GetWindowSize(window.get(), &w, &h);
-            SDL_FRect dstRect{
-                static_cast<float>(w / 2.0 - DOWNLOAD_DIMS.x / 2.0),
-                static_cast<float>(h / 2.0 - DOWNLOAD_DIMS.y / 2.0 + 50),
-                DOWNLOAD_DIMS.x, DOWNLOAD_DIMS.y};
+            int scrW, scrH;
+            SDL_GetWindowSize(window.get(), &scrW, &scrH);
+            constexpr float GROWTH_FACTOR = 0.2f;
+            Point2<float> biggerBar{
+                DOWNLOAD_DIMS.x *
+                    (static_cast<float>(SDL_GetTicks() - statePtr->startTick) /
+                      (ENDING_PHASE - DOWNLOAD_PHASE) * GROWTH_FACTOR +
+                     0.8f),
+                DOWNLOAD_DIMS.y *
+                    (static_cast<float>(SDL_GetTicks() - statePtr->startTick) /
+                      (ENDING_PHASE - DOWNLOAD_PHASE) * GROWTH_FACTOR +
+                     0.8f)};
+            Point2<float> biggerText{
+                downloadText->w *
+                    (static_cast<float>(SDL_GetTicks() - statePtr->startTick) /
+                      (ENDING_PHASE - DOWNLOAD_PHASE) * GROWTH_FACTOR +
+                     0.8f),
+                downloadText->h *
+                    (static_cast<float>(SDL_GetTicks() - statePtr->startTick) /
+                      (ENDING_PHASE - DOWNLOAD_PHASE) * GROWTH_FACTOR +
+                     0.8f)};
+            constexpr int BAR_Y_OFF = 30;
+            constexpr int TEXT_Y_OFF = -25;
+            SDL_FRect barRect{
+                static_cast<float>(scrW / 2.0f - biggerBar.x / 2.0f),
+                static_cast<float>(scrH / 2.0f - biggerBar.y / 2.0f +
+                                   BAR_Y_OFF),
+                static_cast<float>(biggerBar.x),
+                static_cast<float>(biggerBar.y)};
+            SDL_FRect textRect{
+                static_cast<float>(scrW / 2.0f - biggerText.x / 2.0f),
+                static_cast<float>(scrH / 2.0f - biggerText.y / 2.0f +
+                                   TEXT_Y_OFF),
+                static_cast<float>(biggerText.x),
+                static_cast<float>(biggerText.y)};
+            barRect.x += randInt(-10, 10);
+            barRect.y += randInt(-10, 10);
+            textRect.x += randInt(-5, 5);
+            textRect.y += randInt(-5, 5);
             SDL_RenderTexture(renderer.get(), downloadBar.get(), nullptr,
-                              &dstRect);
-            constexpr int PROGRESS_INTERVAL = 100;
+                              &barRect);
+            SDL_RenderTexture(renderer.get(), downloadText.get(), nullptr,
+                              &textRect);
+            constexpr int PROGRESS_INTERVAL =
+                (ENDING_PHASE - DOWNLOAD_PHASE) / DOWNLOAD_SECTIONS;
             if (statePtr->startTick + statePtr->progress * PROGRESS_INTERVAL <=
                 SDL_GetTicks()) {
+                SDL_SetRenderTarget(renderer.get(), downloadBar.get());
+
+                constexpr int OUTLINE_THICKNESS = 5;
+                // Current section of the loading bar
+                SDL_FRect barSection{
+                    statePtr->progress * (static_cast<float>(DOWNLOAD_DIMS.x) /
+                                          DOWNLOAD_SECTIONS) +
+                        OUTLINE_THICKNESS,
+                    OUTLINE_THICKNESS,
+                    static_cast<float>(DOWNLOAD_DIMS.x) / DOWNLOAD_SECTIONS -
+                        OUTLINE_THICKNESS * 2,
+                    DOWNLOAD_DIMS.y - OUTLINE_THICKNESS * 2};
+                SDL_SetRenderDrawColor(renderer.get(), RGBAUnRAP(CColor::RED));
+                SDL_RenderFillRect(renderer.get(), &barSection);
+                SDL_SetRenderTarget(renderer.get(), nullptr);
+                // Add periods depending on progress
+                std::string downloading{
+                    std::string{"DOWNLOADING"} +
+                    std::string(statePtr->progress % 4, '.')};
+                SurfacePtr surface{TTF_RenderText_Blended(
+                    boldFont.get(), downloading.c_str(), 0, CColor::WHITE)};
+                downloadText.reset(SDL_CreateTextureFromSurface(renderer.get(),
+                                                                surface.get()));
                 statePtr->progress++;
             }
         } else {
@@ -412,7 +473,15 @@ bool drawJumpscare(Point2<int> screenDims, const std::string& soundPath,
             SDL_SetRenderDrawColor(renderer.get(), 255, 255 - stateEnd.redness,
                                    255 - stateEnd.redness, 255);
             SDL_RenderClear(renderer.get());
-            stateEnd.redness = (SDL_GetTicks() - stateEnd.startTick);
+            stateEnd.redness = (SDL_GetTicks() - stateEnd.startTick) *
+                               static_cast<float>(255.0f / (ANIMATION_DURATION -
+                                                            ENDING_PHASE));
+            SDL_SetWindowSize(
+                window.get(),
+                screenDims.x * ((255 - stateEnd.redness) / 255.0f),
+                screenDims.y * ((255 - stateEnd.redness) / 255.0f));
+            SDL_SetWindowPosition(window.get(), SDL_WINDOWPOS_CENTERED,
+                                  SDL_WINDOWPOS_CENTERED);
         }
         SDL_RenderPresent(renderer.get());
     }

@@ -2,6 +2,7 @@
 #define SOUND_HPP
 
 #include <SDL3/SDL.h>
+#include <SDL3_ttf/SDL_ttf.h>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -27,7 +28,7 @@ class Sound {
     bool pause();
     bool resume();
 
-    [[nodiscard]] const SDL_AudioStream* getStream() const;
+    [[nodiscard]] SDL_AudioStream* getStream() const;
     [[nodiscard]] const std::uint8_t* getData() const;
     [[nodiscard]] std::uint32_t getLen() const;
     void setStream(SDL_AudioStream* stream);
@@ -52,10 +53,24 @@ struct TextureDeleter {
         SDL_DestroyTexture(texture);
     }
 };
+
+struct SurfaceDeleter {
+    constexpr void operator()(SDL_Surface* surface) const {
+        SDL_DestroySurface(surface);
+    }
+};
+
+struct FontDeleter {
+    constexpr void operator()(TTF_Font* font) const {
+        TTF_CloseFont(font);
+    }
+};
 using StreamPtr = std::unique_ptr<SDL_AudioStream, Ransom::StreamDeleter>;
 using WindowPtr = std::unique_ptr<SDL_Window, Ransom::WindowDeleter>;
 using RendererPtr = std::unique_ptr<SDL_Renderer, Ransom::RendererDeleter>;
+using SurfacePtr = std::unique_ptr<SDL_Surface, Ransom::SurfaceDeleter>;
 using TexturePtr = std::unique_ptr<SDL_Texture, Ransom::TextureDeleter>;
+using FontPtr = std::unique_ptr<TTF_Font, Ransom::FontDeleter>;
 } // namespace Ransom
 
 #endif
