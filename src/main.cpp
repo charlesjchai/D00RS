@@ -4,11 +4,14 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 #include <SDL3_ttf/SDL_ttf.h>
+#include <array>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <optional>
 #include <string>
+#include <string_view>
+#include <vector>
 
 #define PROGRAM_NAME "A-90-RANSOM"
 using namespace Ransom;
@@ -68,7 +71,7 @@ std::optional<fs::path> findAssetsPath() {
         return localAppData / PROGRAM_NAME / "assets";
 #else
 
-    if (const char* env_p = std::getenv("PATH")) {
+    if (const char* env_p = std::getenv("HOME")) {
         std::string home{env_p};
         home += "/.local/share";
         for (const char* prefix : {static_cast<const char*>(home.data()),
@@ -98,33 +101,45 @@ std::optional<Point2<>> getScreenResolution() {
         return std::nullopt;
     return Point2{mode->w, mode->h};
 }
+std::vector<std::string> filesInDirectory(std::string_view folderPath) {
+    std::vector<std::string> files;
+    if (fs::is_directory(folderPath)) {
+        for (const auto& entry : fs::directory_iterator(folderPath)) {
+            if (entry.is_regular_file()) {
+                files.push_back(entry.path().string());
+            }
+        }
+    }
+    return files;
+}
 
 // true = success, false = fail
 bool procedure() {
     const Point2 SCR_DIMS{getScreenResolution().value()};
     fs::path assetsDir;
-    try {
-        assetsDir = findAssetsPath().value();
-    } catch (const std::bad_optional_access&) {
+    auto assetsOptional = findAssetsPath();
+    if (assetsOptional) {
+        assetsDir = *assetsOptional;
+    } else {
         SDL_Log("ERROR: No assets folder path found.");
         return false;
     }
 
-    IntroResult res;
-    if ((res = drawIntro(SCR_DIMS, (assetsDir / "RANSOM-intro.wav").string(),
-                         (assetsDir / "RANSOM-small-face.png").string(),
-                         (assetsDir / "RANSOM-stop.png").string())) ==
-        IntroResult::Error) {
+    IntroResult introRes;
+    if ((introRes = drawIntro(
+             SCR_DIMS, (assetsDir / "RANSOM-intro.wav").string(),
+             (assetsDir / "RANSOM-small-face.png").string(),
+             (assetsDir / "RANSOM-stop.png").string())) == IntroResult::Error) {
         SDL_Log("ERROR: Failed to draw ransom's intro.");
-        SDL_Quit();
         return false;
     }
-    if (res != IntroResult::Moved)
+    if (introRes != IntroResult::Moved)
         return true;
     SDL_Delay(30);
-    Sound sound;
+    Sound jumpscareSound;
     try {
-        sound = Ransom::Sound{(assetsDir / "RANSOM-scream.wav").string()};
+        jumpscareSound =
+            Ransom::Sound{(assetsDir / "RANSOM-scream.wav").string()};
     } catch (const std::runtime_error& e) {
         SDL_Log("ERROR: Failed to load sound: %s", e.what());
         return false;
@@ -134,7 +149,23 @@ bool procedure() {
             (assetsDir / "Arimo" / "static" / "Arimo-Bold.ttf").string(),
             (assetsDir / "RANSOM-scary.png").string())) {
         SDL_Log("ERROR: Failed to draw ransom's jumpscare.");
-        SDL_Quit();
+        return false;
+    }
+    constexpr std::array<std::string, 11> windowNames{
+        "",           "RANS0MRANS0M", "RANASOM",
+        "Untitled",   "ENCRYPTION",   "I FOUND YOU",
+        "RANSOM.exe", "_____",        "YOU ARE AN IDIOT",
+        "times up",   "ERROR"};
+    WindowsResult windowRes;
+    if ((windowRes = drawWindows(
+             SCR_DIMS, (assetsDir / "RANSOM-music.wav").string(),
+             (assetsDir / "Arimo" / "static" / "Arimo-Bold.ttf").string(),
+             (assetsDir / "RANSOM-small-face.png").string(),
+             (assetsDir / "RANSOM-window-face.png").string(),
+             (assetsDir / "Coin.png").string(),
+             filesInDirectory((assetsDir / "Window-Images").string()),
+             windowNames)) == WindowsResult::Error) {
+        SDL_Log("ERROR: Failed to draw ransom's jumpscare.");
         return false;
     }
     return true;
@@ -142,8 +173,6 @@ bool procedure() {
 } // namespace
 
 int main([[maybe_unused]] int argc, [[maybe_unused]] char* argv[]) {
-    SDL_srand(0);
-
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO) || !TTF_Init()) {
         SDL_Log("ERROR: Initializing SDL failed: %s", SDL_GetError());
         return 1;
@@ -154,7 +183,6 @@ int main([[maybe_unused]] int argc, [[maybe_unused]] char* argv[]) {
         SDL_Quit();
         return 0;
     }
-
     TTF_Quit();
     SDL_Quit();
     return 0;

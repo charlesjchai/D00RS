@@ -8,4 +8,3 @@ std::mt19937_64 fullSeedMt64() {
     std::seed_seq seq(seed_data.begin(), seed_data.end());
     return std::mt19937_64(seq);
 }
-thread_local std::mt19937_64 gRand = fullSeedMt64();

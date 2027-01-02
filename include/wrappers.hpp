@@ -5,6 +5,7 @@
 #include <SDL3_ttf/SDL_ttf.h>
 #include <cstdint>
 #include <memory>
+#include <stdexcept>
 #include <string>
 
 namespace Ransom {
@@ -48,23 +49,40 @@ struct RendererDeleter {
     }
 };
 
-struct TextureDeleter {
-    constexpr void operator()(SDL_Texture* texture) const {
-        SDL_DestroyTexture(texture);
-    }
-};
-
 struct SurfaceDeleter {
     constexpr void operator()(SDL_Surface* surface) const {
         SDL_DestroySurface(surface);
     }
 };
 
-struct FontDeleter {
-    constexpr void operator()(TTF_Font* font) const {
-        TTF_CloseFont(font);
+struct TextureDeleter {
+    constexpr void operator()(SDL_Texture* texture) const {
+        SDL_DestroyTexture(texture);
     }
 };
+
+struct FontDeleter {
+    constexpr void operator()(TTF_Font* font) const { TTF_CloseFont(font); }
+};
+
+class TextureLock {
+    SDL_Texture* texture;
+
+  public:
+    TextureLock(SDL_Texture* texture, void** pixels, int* pitch,
+                const SDL_Rect* rect = nullptr)
+        : texture(texture) {
+        if (!SDL_LockTexture(texture, rect, pixels, pitch))
+            throw std::runtime_error(SDL_GetError());
+    }
+    ~TextureLock() noexcept {
+        if (texture)
+            SDL_UnlockTexture(texture);
+    }
+    TextureLock(const TextureLock&) = delete;
+    TextureLock& operator=(const TextureLock&) = delete;
+};
+
 using StreamPtr = std::unique_ptr<SDL_AudioStream, Ransom::StreamDeleter>;
 using WindowPtr = std::unique_ptr<SDL_Window, Ransom::WindowDeleter>;
 using RendererPtr = std::unique_ptr<SDL_Renderer, Ransom::RendererDeleter>;

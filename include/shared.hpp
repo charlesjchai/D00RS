@@ -74,6 +74,7 @@ template <Numeric T = int> struct Point2 {
 namespace CColor {
 constexpr SDL_Color BLACK{0, 0, 0, 255};
 constexpr SDL_Color RED{255, 0, 0, 255};
+constexpr SDL_Color YELLOW{255, 255, 0, 255};
 constexpr SDL_Color WHITE{255, 255, 255, 255};
 constexpr SDL_Color CLEAR{0, 0, 0, 0};
 } // namespace CColor
@@ -85,7 +86,7 @@ constexpr SDL_Color CLEAR{0, 0, 0, 0};
 #define RGBAUnRAP(c) (c).r, (c).g, (c).b, (c).a
 
 std::mt19937_64 fullSeedMt64();
-extern thread_local std::mt19937_64 gRand;
+inline thread_local std::mt19937_64 gRand = fullSeedMt64();
 
 /**
  * @brief Generates a random integer from [0, max] inclusive.
